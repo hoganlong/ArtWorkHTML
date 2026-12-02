@@ -1,4 +1,4 @@
-#pragma warning disable CA2249 
+﻿#pragma warning disable CA2249 
 
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -78,6 +78,37 @@ public partial class ArtworkHTML
   // page unless a page passes its own ogImage.
   private static readonly string SiteDefaultOgImage = ImageBaseUrl + "jpg/_U1A3523_20122W11.jpg";
 
+  // Meta description length targets. Bing Webmaster Tools flags descriptions as
+  // "too short" and recommends 150-160 characters; search results truncate past
+  // ~160. Indexable pages under MetaDescMin are listed at the end of a full run.
+  private const int MetaDescMin = 110;
+  private const int MetaDescMax = 160;
+  private readonly List<string> _shortDescriptions = new();
+
+  // Collapses whitespace and fits a description to MetaDescMax: prefer ending on a
+  // whole sentence (if that still leaves at least MetaDescMin), otherwise cut at
+  // a word boundary and add an ellipsis.
+  private static string FitDescription(string s)
+  {
+    s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim();
+    if (s.Length <= MetaDescMax) return s;
+    var head = s[..MetaDescMax];
+    var sentenceEnd = head.LastIndexOf(". ", StringComparison.Ordinal);
+    if (sentenceEnd + 1 >= MetaDescMin) return head[..(sentenceEnd + 1)];
+    var space = head[..(MetaDescMax - 1)].LastIndexOf(' ');
+    return head[..space].TrimEnd(',', ';', ':', '—', '-', ' ') + "…";
+  }
+
+  // "1965–2024", "1982", or "" for an empty set. Pass only real years (callers
+  // filter out the 1899/1900 placeholders).
+  private static string YearRange(IEnumerable<int> years)
+  {
+    var list = years.ToList();
+    if (list.Count == 0) return "";
+    int lo = list.Min(), hi = list.Max();
+    return lo == hi ? lo.ToString() : $"{lo}–{hi}";
+  }
+
   // Root-relative paths of indexable pages, collected as headers are built (see
   // GetHtmlHeader) and written out by GenerateSitemapAndRobots.
   private readonly List<string> _sitemapPaths = new();
@@ -135,18 +166,19 @@ public partial class ArtworkHTML
   // Per-type artwork pages — add an entry here to generate a new filtered
   // page (e.g. artwork-canvas.html). TypeCodes lists which artwork.type codes
   // feed into the page; multiple codes are combined onto one page.
-  private record ArtworkTypePage(string FileName, string Title, string[] TypeCodes);
+  // Noun is the plural phrase used in the page's meta description.
+  private record ArtworkTypePage(string FileName, string Title, string[] TypeCodes, string Noun);
 
   private static readonly List<ArtworkTypePage> ArtworkTypePages = new()
   {
-    new("artwork-canvas.html",             "Canvas",                 new[] { "C" }),
-    new("artwork-collage.html",            "Collage",                new[] { "L" }),
-    new("artwork-drawing.html",            "Drawing",                new[] { "D" }),
-    new("artwork-jewelry.html",            "Jewelry",                new[] { "B", "N", "J" }),
-    new("artwork-painting-noncanvas.html", "Painting (Non-Canvas)",  new[] { "P" }),
-    new("artwork-sculpture-nonwall.html",  "Sculpture (Non-Wall)",   new[] { "S" }),
-    new("artwork-study-sketch.html",       "Study / Sketch",         new[] { "T" }),
-    new("artwork-wall-sculpture.html",     "Wall Hanging Sculptures", new[] { "W" }),
+    new("artwork-canvas.html",             "Canvas",                 new[] { "C" }, "paintings on canvas"),
+    new("artwork-collage.html",            "Collage",                new[] { "L" }, "collages"),
+    new("artwork-drawing.html",            "Drawing",                new[] { "D" }, "drawings"),
+    new("artwork-jewelry.html",            "Jewelry",                new[] { "B", "N", "J" }, "brooches, necklaces, and other jewelry"),
+    new("artwork-painting-noncanvas.html", "Painting (Non-Canvas)",  new[] { "P" }, "paintings on supports other than canvas"),
+    new("artwork-sculpture-nonwall.html",  "Sculpture (Non-Wall)",   new[] { "S" }, "freestanding sculptures"),
+    new("artwork-study-sketch.html",       "Study / Sketch",         new[] { "T" }, "studies and sketches"),
+    new("artwork-wall-sculpture.html",     "Wall Hanging Sculptures", new[] { "W" }, "wall-hanging sculptures"),
   };
 
   private static string MakeTag(string? s)
@@ -627,6 +659,14 @@ document.addEventListener('DOMContentLoaded', function() {
     Console.WriteLine();
     foreach (var line in BuildErrorSummaryLines())
       Console.WriteLine(line);
+
+    if (_shortDescriptions.Count > 0)
+    {
+      Console.WriteLine();
+      Console.WriteLine($"  ! {_shortDescriptions.Count} indexable page(s) have a meta description under {MetaDescMin} chars (Bing flags these):");
+      foreach (var p in _shortDescriptions.Distinct())
+        Console.WriteLine($"      {p}");
+    }
   }
 
 
@@ -684,7 +724,9 @@ document.addEventListener('DOMContentLoaded', function() {
       string? canonicalPath = null, string? description = null,
       string? ogImage = null, string ogType = "website", bool noindex = false)
   {
-    var desc = string.IsNullOrWhiteSpace(description) ? SiteDefaultDescription : description!;
+    var desc = FitDescription(string.IsNullOrWhiteSpace(description) ? SiteDefaultDescription : description!);
+    if (!noindex && canonicalPath != null && desc.Length < MetaDescMin)
+      _shortDescriptions.Add($"{(canonicalPath == "" ? "index.html" : canonicalPath)} ({desc.Length} chars)");
     var img = string.IsNullOrWhiteSpace(ogImage) ? SiteDefaultOgImage : ogImage!;
     var robots = noindex ? "noindex, nofollow" : "index, follow";
 

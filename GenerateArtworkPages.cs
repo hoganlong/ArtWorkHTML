@@ -1,4 +1,4 @@
-#pragma warning disable CA2249 
+﻿#pragma warning disable CA2249 
 
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -502,14 +502,19 @@ public partial class ArtworkHTML
     foreach (var typePage in ArtworkTypePages)
     {
       var filtered = artList.artworks.Values
-        .Where(a => !string.IsNullOrEmpty(a.typeCode) && typePage.TypeCodes.Contains(a.typeCode));
+        .Where(a => !string.IsNullOrEmpty(a.typeCode) && typePage.TypeCodes.Contains(a.typeCode))
+        .ToList();
+      // 1899 = "not yet entered", 1900 = "unknown": keep them out of the range.
+      var span = YearRange(filtered.Select(a => a.ctDate.Year).Where(y => y > 1900));
+      var spanText = span == "" ? "" : $", {span}";
       await WriteArtworkGalleryPage(
         typePage.FileName,
         $"Artwork - {typePage.Title}",
         filtered,
         includeTypeFilter: false,
         trackErrors: false,
-        metaDescription: $"{typePage.Title} works from the Keith Long art archive.");
+        metaDescription: $"Browse {filtered.Count:N0} {typePage.Noun} by artist Keith Long{spanText}. "
+          + "Each is shown with its title, date, medium, and dimensions.");
       Console.WriteLine($"  ✓ {typePage.FileName}");
     }
 
@@ -631,9 +636,19 @@ public partial class ArtworkHTML
         html.Clear();
 
         // Now generate the HTML page for the sketchbook list
+        // Meta description: book number + dates, then the editorial comment from
+        // sketchbooks.xml; generic text when the book has no comment.
+        string sbDesc;
+        if (sbMeta.Books.TryGetValue(bookNumber, out var descMeta) && !string.IsNullOrWhiteSpace(descMeta.CommentText))
+          sbDesc = $"Sketchbook {bookNumber} of artist Keith Long"
+            + (string.IsNullOrEmpty(descMeta.DateRange) ? "" : $" ({descMeta.DateRange})")
+            + $": {descMeta.CommentText}";
+        else
+          sbDesc = $"Sketchbook {bookNumber} of artist Keith Long: scanned pages of drawings from one of the "
+            + $"{sketchbookNumbers.Count} sketchbooks he kept from 1982 until his passing in 2025.";
         html.AppendLine(GetHtmlHeader($"Sketchbook {bookNumber} - Keith Long Archive", "../",
           canonicalPath: $"sketchbooks/sketchbook{bookNumber}.html",
-          description: $"Sketchbook {bookNumber} by artist Keith Long."));
+          description: sbDesc));
 
         html.AppendLine(@"
         <div class='container'>
@@ -725,7 +740,8 @@ public partial class ArtworkHTML
     // Generate sketchbooks.html index at root
     html.Clear();
     html.AppendLine(GetHtmlHeader("Sketchbooks - Keith Long Archive", canonicalPath: "sketchbooks.html",
-      description: "The sketchbooks of artist Keith Long."));
+      description: $"The {sketchbookNumbers.Count} sketchbooks of artist Keith Long, 1982–2025: drawings from his "
+        + "teaching in Paris, his travels, his studio, his exhibitions, and his daily life."));
     html.AppendLine(@"
     <div class='container landing-page'>
       <div class='landing-header'>

@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace ArtWorkHTML;
 
@@ -8,7 +8,7 @@ public partial class ArtworkHTML
   {
     var html = new StringBuilder();
     html.AppendLine(GetHtmlHeader("Open Source — Keith Long Archive", canonicalPath: "opensource.html",
-      description: "Open-source software and licenses used to build the Keith Long Archive."));
+      description: "The open-source tools behind the Keith Long Archive: the projects that sync the catalogue from Airtable to PostgreSQL and generate this website."));
     html.AppendLine(@"
     <div class='landing-header'>
       <h1>Keith Long Archive</h1>

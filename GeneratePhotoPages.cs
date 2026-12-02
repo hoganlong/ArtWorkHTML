@@ -1,4 +1,4 @@
-using Npgsql;
+﻿using Npgsql;
 using System.Text;
 
 namespace ArtWorkHTML;
@@ -24,6 +24,36 @@ public partial class ArtworkHTML
   }
 
   private const string UncategorizedPhotos = "Uncategorized";
+
+  // Year of a photo: the YEAR field, else the date's year; placeholders (<=1900) dropped.
+  private static int? PhotoYear(PhotoRow p) =>
+    p.Year is > 1900 ? p.Year : p.Date is { Year: > 1900 } d ? d.Year : null;
+
+  private static string PhotoCategoryDescription(string catName, List<PhotoRow> photos)
+  {
+    var span = YearRange(photos.Select(PhotoYear).OfType<int>());
+    var noun = photos.Count == 1 ? "photograph" : "photographs";
+    var label = string.Equals(catName, UncategorizedPhotos, StringComparison.OrdinalIgnoreCase)
+      ? $"{photos.Count:N0} uncategorized {noun}" : $"{photos.Count:N0} {catName.ToLowerInvariant()} {noun}";
+    return $"{label} of artist Keith Long and his work"
+      + (span == "" ? "" : $", {span}")
+      + ", each shown with its date, the people pictured, the location, and notes.";
+  }
+
+  private static string PhotoIndexDescription(Dictionary<string, List<PhotoRow>> groups)
+  {
+    int total = groups.Values.Sum(g => g.Count);
+    var names = groups.Keys.Where(k => !string.Equals(k, UncategorizedPhotos, StringComparison.OrdinalIgnoreCase))
+      .OrderBy(k => string.Equals(k, "Other", StringComparison.OrdinalIgnoreCase)) // "other" reads best last
+      .ThenBy(k => k, StringComparer.OrdinalIgnoreCase).Select(k => k.ToLowerInvariant()).ToList();
+    var cats = names.Count switch
+    {
+      0 => "",
+      1 => $" ({names[0]})",
+      _ => $" in {names.Count} categories: {string.Join(", ", names.Take(names.Count - 1))}, and {names[^1]}",
+    };
+    return $"Browse {total:N0} photographs of artist Keith Long, his studio, and his exhibitions{cats}.";
+  }
 
   // Generates the Photos section: photo.html (a category index with counts) plus
   // one detail page per category under the photo/ subdirectory. Photos are pulled
@@ -114,7 +144,7 @@ public partial class ArtworkHTML
     var html = new StringBuilder();
     html.AppendLine(GetHtmlHeader($"{catName} Photos - Keith Long Archive", pathPrefix,
       canonicalPath: $"photo/{slug}.html",
-      description: $"{catName} photographs from the Keith Long Archive."));
+      description: PhotoCategoryDescription(catName, photos)));
     html.AppendLine($@"
     <div class='container'>
         <h1>{EscapeHtml(catName)} Photos</h1>
@@ -171,7 +201,7 @@ public partial class ArtworkHTML
   {
     var html = new StringBuilder();
     html.AppendLine(GetHtmlHeader("Photos - Keith Long Archive", canonicalPath: "photo.html",
-      description: "Photographs from the Keith Long Archive, organized by category."));
+      description: PhotoIndexDescription(groups)));
     html.AppendLine(@"
     <div class='container landing-page'>
       <div class='landing-header'>

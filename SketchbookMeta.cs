@@ -1,4 +1,4 @@
-using System.Xml.Linq;
+﻿using System.Xml.Linq;
 
 namespace ArtWorkHTML;
 
@@ -7,7 +7,7 @@ public partial class ArtworkHTML
   private sealed class SketchbookMetaData
   {
     public string IntroHtml = "";
-    public Dictionary<int, (string DateRange, string CommentHtml)> Books = new();
+    public Dictionary<int, (string DateRange, string CommentHtml, string CommentText)> Books = new();
   }
 
   // Reads sketchbooks.xml (shipped next to the exe) into editorial copy used by
@@ -50,7 +50,11 @@ public partial class ArtworkHTML
           };
           var comment = book.Element("comment");
           string commentHtml = comment != null ? RenderRichText(comment) : "";
-          meta.Books[num] = (range, commentHtml);
+          // Plain text for the meta description; <encryptemail> addresses are left out.
+          string commentText = comment == null ? "" : string.Concat(comment.DescendantNodes().OfType<XText>()
+            .Where(t => !string.Equals(t.Parent?.Name.LocalName, "encryptemail", StringComparison.OrdinalIgnoreCase))
+            .Select(t => t.Value + " "));
+          meta.Books[num] = (range, commentHtml, commentText);
         }
       }
     }

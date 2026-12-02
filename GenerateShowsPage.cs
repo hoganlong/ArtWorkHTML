@@ -1,4 +1,4 @@
-using Newtonsoft.Json.Linq;
+﻿using Newtonsoft.Json.Linq;
 using Npgsql;
 using System.Globalization;
 using System.Text;
@@ -158,7 +158,7 @@ public partial class ArtworkHTML
   {
     var html = new StringBuilder();
     html.AppendLine(GetHtmlHeader("Shows - Keith Long Archive", canonicalPath: "shows.html",
-      description: "Exhibitions and shows featuring the work of artist Keith Long."));
+      description: ShowsIndexDescription(shows)));
     html.AppendLine(@"
     <div class='container'>
         <h1>Shows</h1>
@@ -243,8 +243,16 @@ public partial class ArtworkHTML
 
     const string pathPrefix = "../";
     var title = BuildShowTitle(show);
-    var showDesc = title + (string.IsNullOrWhiteSpace(show.Gallery) ? "" : $" at {show.Gallery}")
-                   + " — an exhibition featuring the work of Keith Long.";
+    // Named shows don't carry their dates in the title, so add them here.
+    var showDates = string.IsNullOrWhiteSpace(show.ShowName) ? "" : FormatDateRange(show.StartDt, show.EndDt);
+    if (showDates == "" && !string.IsNullOrWhiteSpace(show.ShowName) && show.Year.HasValue)
+      showDates = show.Year.Value.ToString();
+    var showDesc = title
+                   + (string.IsNullOrWhiteSpace(show.Gallery) ? "" : $" at {show.Gallery}")
+                   + (showDates == "" ? "" : $", {showDates}")
+                   + $" — {ShowTypePhrase(show.ShowType)}"
+                   + " of work by artist Keith Long, with images and details of the show.";
+    if (showDesc.Length < MetaDescMin) showDesc += " From the Keith Long Archive.";
 
     var html = new StringBuilder();
     html.AppendLine(GetHtmlHeader($"{title} - Keith Long Archive", pathPrefix,
@@ -707,6 +715,22 @@ public partial class ArtworkHTML
       };
     }
     return dict;
+  }
+
+  private static string ShowTypePhrase(string type) => type?.ToUpperInvariant() switch
+  {
+    "SOLO"    => "a solo exhibition",
+    "2PERSON" => "a two-person exhibition",
+    "GROUP"   => "a group exhibition",
+    _         => "an exhibition",
+  };
+
+  private static string ShowsIndexDescription(List<ShowRow> shows)
+  {
+    var span = YearRange(shows.Select(GetShowYear).OfType<int>().Where(y => y > 1900));
+    return $"{shows.Count} exhibitions featuring the work of artist Keith Long"
+      + (span == "" ? "" : $", {span}")
+      + ": solo, two-person, and group shows by year, with gallery details and images.";
   }
 
   private static string BuildShowTitle(ShowRow show)

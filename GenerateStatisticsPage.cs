@@ -1,4 +1,4 @@
-
+﻿
  #pragma warning disable CA2249
 
 using Microsoft.Extensions.Configuration;
@@ -446,7 +446,7 @@ public partial class ArtworkHTML
 
     var html = new StringBuilder();
     html.AppendLine(GetHtmlHeader("Archive Statistics - Keith Long Archive", canonicalPath: "statistics.html",
-      description: "Statistics for the Keith Long art archive — counts by type, year, and medium."));
+      description: "Statistics for the Keith Long Archive: artist Keith Long's catalogued artworks counted by type and by year, plus totals for his sketchbooks and the photos."));
     html.AppendLine(@"
     <script>
     function showStatsView(btn, viewId) {

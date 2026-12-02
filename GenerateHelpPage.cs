@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace ArtWorkHTML;
 
@@ -8,7 +8,7 @@ public partial class ArtworkHTML
   {
     var html = new StringBuilder();
     html.AppendLine(GetHtmlHeader("Help — Keith Long Archive", canonicalPath: "help.html",
-      description: "Help for browsing and searching the Keith Long Archive."));
+      description: "Help with browsing and searching the Keith Long Archive: find artworks by year and type, jump to a sketchbook page, and learn how to use the gallery pages."));
     html.AppendLine(@"
     <div class='landing-header'>
       <h1>Keith Long Archive</h1>
